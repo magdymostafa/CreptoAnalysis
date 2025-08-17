@@ -1,0 +1,100 @@
+<!-- app/src/main/assets/chart.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, maximum-scale=1"
+    />
+    <title>Candles</title>
+    <style>
+        html, body { height: 100%; margin: 0; background: #0b0f14; color: #eaecef; font-family: system-ui, sans-serif; }
+        #wrap { display: flex; flex-direction: column; height: 100%; }
+        #toolbar { padding: 8px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #1e2a35; }
+        #symbol { font-weight: 600; }
+        button { padding: 6px 10px; background:#131a21; color:#eaecef; border:1px solid #1e2a35; border-radius:6px; }
+        button.active { border-color:#2ebd85; }
+        #chart { flex: 1; }
+    </style>
+</head>
+<body>
+<div id="wrap">
+    <div id="toolbar">
+        <span id="symbol"></span>
+        <div style="flex:1"></div>
+        <button data-i="1m">1m</button>
+        <button data-i="5m">5m</button>
+        <button data-i="15m">15m</button>
+        <button data-i="1h" class="active">1h</button>
+        <button data-i="4h">4h</button>
+        <button data-i="1d">1d</button>
+    </div>
+    <div id="chart"></div>
+</div>
+
+<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+    // اقرأ الرمز من الـ query
+    const params = new URLSearchParams(location.search);
+    const symbol = (params.get('symbol') || 'BTCUSDT').toUpperCase();
+    document.getElementById('symbol').textContent = symbol + ' • Binance';
+
+    // إعداد الرسم
+    const chart = LightweightCharts.createChart(document.getElementById('chart'), {
+      layout: { background: { color: '#0b0f14' }, textColor: '#c1d1e8' },
+      grid: { vertLines: { color: '#13202e' }, horzLines: { color: '#13202e' } },
+      timeScale: { rightOffset: 2, borderColor: '#1e2a35' },
+      rightPriceScale: { borderColor: '#1e2a35' },
+      crosshair: { mode: 1 },
+      localization: { timeFormatter: (t) => new Date(t * 1000).toLocaleString() },
+    });
+
+    const series = chart.addCandlestickSeries({
+      upColor: '#2ebd85', downColor: '#ef5350',
+      borderUpColor: '#2ebd85', borderDownColor: '#ef5350',
+      wickUpColor: '#2ebd85', wickDownColor: '#ef5350',
+    });
+
+    // جلب بيانات الشموع من Binance
+    async function loadKlines(interval = '1h', limit = 200) {
+      const url = `https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+      const res = await fetch(url);
+      const arr = await res.json();
+      const data = arr.map((k) => ({
+        time: Math.floor(k[0] / 1000),   // open time ms -> s
+        open: Number(k[1]),
+        high: Number(k[2]),
+        low:  Number(k[3]),
+        close:Number(k[4]),
+      }));
+      series.setData(data);
+      chart.timeScale().fitContent();
+    }
+
+    // تحديث مظهر الأزرار
+    function setActive(btn){
+      document.querySelectorAll('button[data-i]').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    // تحميل أولي
+    loadKlines();
+
+    // ربط الأزرار لتغيير الإطار الزمني
+    document.querySelectorAll('button[data-i]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setActive(btn);
+        loadKlines(btn.dataset.i);
+      });
+    });
+
+    // تحديث دوري بسيط كل 20 ثانية
+    setInterval(() => {
+      const activeBtn = document.querySelector('button.active');
+      const interval = activeBtn ? activeBtn.dataset.i : '1h';
+      loadKlines(interval, 200);
+    }, 20000);
+</script>
+</body>
+</html>
